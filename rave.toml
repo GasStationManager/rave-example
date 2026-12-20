@@ -1,0 +1,21 @@
+backend = "lean"
+
+# What the project is to deliver: each root is a type in Spec/, and the project
+# is done when each has a term. Everything else is found by contributors.
+roots = ["Spec.Sort"]
+
+[gate]
+strong = "final"                 # Lean's own judge decides when a root is linked
+import_roots = ["Init", "Std"]   # what a contribution may import besides the project
+
+# Optional, all of it. Uncomment to change.
+# [coordination]
+# claim_ttl_hours = 72           # a claim lapses when nothing happens for this long
+# claim_penalty = 1              # a claimed interface counts as this much more work
+# attention_after = 3            # dropped claims before an interface is flagged
+#
+# [estimates]                    # work to solve an interface directly (default 1)
+# "Spec.Sort" = 3
+#
+# [doubts]                       # work to refute one; small means doubtful (default: computed)
+# "Spec.Sort" = 5

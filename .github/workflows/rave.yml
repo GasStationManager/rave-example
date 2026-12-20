@@ -1,0 +1,109 @@
+# For a rave project: copy to .github/workflows/rave.yml on main.
+#
+# Every pull request is gated, and merged by the bot if the gate accepts it.
+# A draft is not gated: it is a claim, saying who is working on what.
+# The job runs with main's workflow and main's files; the pull request's
+# files are fetched as data and built in a sandbox. The bot's other commands
+# are run by hand (Actions, "Run workflow"): the status, a link of a root,
+# the removal of a contribution.
+#
+# Nothing else is set up: the ledger is kept on the branch `rave-ledger`,
+# which the bot creates.
+name: rave
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited, closed]
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to do
+        type: choice
+        options: [status, link, excise]
+        default: status
+      root:
+        description: "link: the root, for example Spec.PayAll"
+      pr:
+        description: "excise: the number of the contribution to remove, or the word broken for every one that does not build"
+      reason:
+        description: "excise: why"
+  # A pull request's job may read what the service keeps between jobs (the
+  # toolchain, rave's build, builds of main) and may not write it. This run
+  # writes it.
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One gate per pull request at a time; a newer event of the same pull request
+# takes the place of one still waiting. Jobs of different pull requests run
+# side by side: main moves only by a push that names the main a job checked.
+# The runs that only write the state again are a group of their own, so that
+# one of them never takes the place of a gate that is waiting.
+# Which job runs is chosen from the event, which is a snapshot; the gate's job
+# then reads the pull request as it is and gates its head if it is ready.
+concurrency:
+  group: >-
+    rave-${{ github.event_name != 'pull_request_target' && 'by-hand'
+    || !github.event.pull_request.draft
+    && contains(fromJSON('["opened", "synchronize", "reopened", "ready_for_review"]'), github.event.action)
+    && github.event.pull_request.number || 'claims' }}
+
+jobs:
+  gate:
+    if: >-
+      github.event_name == 'pull_request_target' && !github.event.pull_request.draft
+      && contains(fromJSON('["opened", "synchronize", "reopened", "ready_for_review"]'), github.event.action)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4   # main, with its history; never the pull request
+        with:
+          fetch-depth: 0
+      - uses: GasStationManager/rave@v0
+
+  # A pull request with a line "Claims: <interface>" in its description says
+  # that someone is working on that interface; a draft is enough. The state
+  # of the project is written again when a draft appears or moves, and when
+  # any pull request's description changes or it is closed.
+  claim:
+    if: >-
+      github.event_name == 'pull_request_target' && (github.event.pull_request.draft
+      || github.event.action == 'edited' || github.event.action == 'closed')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: GasStationManager/rave@v0
+        with:
+          command: state
+
+  by-hand:
+    if: github.event_name != 'pull_request_target'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: GasStationManager/rave@v0
+        if: inputs.command == 'link' || inputs.command == 'excise'
+        id: act
+        with:
+          command: ${{ inputs.command }}
+          root: ${{ inputs.root }}
+          pr: ${{ inputs.pr }}
+          reason: ${{ inputs.reason }}
+      - uses: GasStationManager/rave@v0
+        with:
+          command: status
+      - uses: actions/upload-artifact@v4
+        if: inputs.command == 'link'
+        with:
+          name: programs
+          path: ${{ steps.act.outputs.state }}/programs
+          if-no-files-found: ignore
