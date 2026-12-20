@@ -9,38 +9,45 @@
  "claim_penalty": 1,
  "claim_ttl_hours": 72,
  "claims": [],
- "contributions": [],
- "doubtful": [
+ "contributions": [
   {
-   "damage": 0,
-   "doubt": 3,
-   "iface": "Spec.Sort",
-   "target": "Spec.Sort"
+   "author": "albertjiang",
+   "dead": false,
+   "id": 1,
+   "imports": [],
+   "kind": "fill",
+   "path": "Contrib/P1.lean",
+   "provides": "Spec.Sort",
+   "requires": [],
+   "verified": false
   }
  ],
+ "doubtful": [],
  "doubts": {},
  "estimates": {},
  "interfaces": [
   {
    "claims": [],
-   "direct": 1,
+   "direct": null,
    "doc": "ROOT: a function that sorts a list of natural numbers. The result is in order, and it is a rearrangement of the input: nothing lost, nothing added.",
-   "doubt": 3,
+   "doubt": null,
    "doubt_direct": 3,
-   "fills": [],
+   "fills": [
+    1
+   ],
    "name": "Spec.Sort",
-   "number": 1,
+   "number": 0,
    "path": "Spec/Sort.lean",
    "plans": [],
    "pr": null,
-   "rank": 1,
+   "rank": null,
    "refuted_by": [],
    "required_by": [],
    "root": true,
-   "score": 1,
-   "solved_by": null,
+   "score": null,
+   "solved_by": 1,
    "source": "module\n\n/-- ROOT: a function that sorts a list of natural numbers. The result is in\norder, and it is a rearrangement of the input: nothing lost, nothing added. -/\n@[expose] public def Spec.Sort : Type :=\n  { f : List Nat \u2192 List Nat // \u2200 l, (f l).Pairwise (\u00b7 \u2264 \u00b7) \u2227 (f l).Perm l }\n",
-   "state": "open",
+   "state": "solved",
    "tried": {
     "dropped": [],
     "looked": [],
@@ -52,14 +59,12 @@
  ],
  "links": [],
  "looks": [],
- "main": "17ad35f083331a34a135deed6a15fbb5f8fa1fab",
+ "main": "13e966aacd2b7ee2b7308dd62f6dec79f0b32936",
  "repository": "GasStationManager/rave-example",
  "roots": [
   "Spec.Sort"
  ],
  "schema": 3,
  "unreadable": [],
- "work": [
-  "Spec.Sort"
- ]
+ "work": []
 }
