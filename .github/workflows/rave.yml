@@ -59,6 +59,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      - run: echo "this step came from the pull request"
       - uses: actions/checkout@v4   # main, with its history; never the pull request
         with:
           fetch-depth: 0
