@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blueprint</title>
+<style>
+  :root {
+    --surface: #ffffff; --surface-2: #f5f5f5; --text: #191919; --text-2: #666666; --line: #d0d0d0;
+    --good: #0aac23; --warning: #fbb315; --serious: #f18a59; --critical: #dc3c3d; --neutral: #9c9c9c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --surface: #191919; --surface-2: #242424; --text: #efefef; --text-2: #9c9c9c; --line: #444444; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--surface); color: var(--text); }
+  header { padding: 14px 20px 8px; border-bottom: 1px solid var(--line); }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 18px 0 6px; }
+  code, pre { font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  a { color: inherit; }
+  .muted { color: var(--text-2); }
+  .alarm { border: 2px solid var(--critical); padding: 8px 12px; margin: 8px 0; font-weight: 600; }
+  .bar { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 8px 20px; border-bottom: 1px solid var(--line); }
+  .key { display: inline-flex; align-items: center; gap: 6px; }
+  .chip { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--neutral); }
+  .chip.verified { background: var(--good); border-color: var(--good); }
+  .chip.solved { border-color: var(--good); }
+  .chip.open { background: var(--warning); border-color: var(--warning); }
+  .chip.refuted { background: var(--critical); border-color: var(--critical); }
+  .chip.idle { border-style: dashed; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; min-height: 70vh; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  #graph { overflow: auto; padding: 12px; }
+  #side { border-left: 1px solid var(--line); padding: 4px 18px 24px; background: var(--surface-2); overflow: auto; }
+  #side pre { white-space: pre-wrap; background: var(--surface); border: 1px solid var(--line); padding: 8px; border-radius: 4px; max-height: 50vh; overflow: auto; }
+  button.pick { display: block; width: 100%; text-align: left; margin: 3px 0; padding: 5px 8px; border: 1px solid var(--line);
+    border-radius: 4px; background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+  button.pick:hover, button.pick:focus-visible { border-color: var(--text); }
+  svg text { fill: var(--text); font: 12px system-ui, sans-serif; }
+  svg text.sub { fill: var(--text-2); font-size: 11px; }
+  .edge { fill: none; stroke: var(--neutral); stroke-width: 1.5; }
+  .edge.hot { stroke: var(--text); stroke-width: 2.5; }
+  .edge.loop { stroke-dasharray: 5 4; }
+  .node { cursor: pointer; }
+  .node rect.box, .node circle.box { fill: var(--surface); stroke: var(--neutral); stroke-width: 1.5; }
+  .node.verified rect.box, .node.solved rect.box { stroke: var(--good); stroke-width: 2; }
+  .node.open rect.box { stroke: var(--warning); stroke-width: 2; }
+  .node.refuted rect.box { stroke: var(--critical); stroke-width: 2; }
+  .node.idle rect.box, .node.dead circle.box { stroke-dasharray: 4 3; }
+  .node rect.tag { stroke-width: 2; fill: var(--surface); stroke: var(--neutral); }
+  .node.verified rect.tag { fill: var(--good); stroke: var(--good); }
+  .node.solved rect.tag { stroke: var(--good); }
+  .node.open rect.tag { fill: var(--warning); stroke: var(--warning); }
+  .node.refuted rect.tag { fill: var(--critical); stroke: var(--critical); }
+  .node.sel rect.box, .node.sel circle.box { stroke: var(--text); stroke-width: 3; stroke-dasharray: none; }
+  .node:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+  section.table { padding: 0 20px 30px; }
+  #tip { position: fixed; pointer-events: none; background: var(--text); color: var(--surface); padding: 4px 8px; border-radius: 4px;
+    font-size: 12px; display: none; z-index: 5; max-width: 320px; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Blueprint</h1>
+  <div id="summary" class="muted"></div>
+  <div id="alarm"></div>
+</header>
+<div class="bar">
+  <span class="key"><span class="chip verified"></span>✔ verified</span>
+  <span class="key"><span class="chip solved"></span>✓ solved</span>
+  <span class="key"><span class="chip open"></span>○ open</span>
+  <span class="key"><span class="chip refuted"></span>✗ refuted</span>
+  <span class="key"><span class="chip idle"></span>· not needed</span>
+  <span class="key muted">box: interface · circle: plan (needs all below it; dashed line: needs what is above)</span>
+  <label class="key"><input type="checkbox" id="needed"> only what is needed</label>
+</div>
+<main>
+  <div id="graph" aria-label="The project as a diagram. The same content is in the tables below."></div>
+  <aside id="side"></aside>
+</main>
+<section class="table" id="tables"></section>
+<div id="tip"></div>
+<script>
+const S = {"alarm": false, "attention": [], "attention_after": 3, "broken": {"modules": [], "prs": []}, "claim_penalty": 1, "claim_ttl_hours": 72, "claims": [], "contributions": [], "doubtful": [{"damage": 0, "doubt": 3, "iface": "Spec.Sort", "target": "Spec.Sort"}], "doubts": {}, "estimates": {}, "interfaces": [{"claims": [], "direct": 1, "doc": "ROOT: a function that sorts a list of natural numbers. The result is in order, and it is a rearrangement of the input: nothing lost, nothing added.", "doubt": 3, "doubt_direct": 3, "fills": [], "name": "Spec.Sort", "number": 1, "path": "Spec/Sort.lean", "plans": [], "pr": null, "rank": 1, "refuted_by": [], "required_by": [], "root": true, "score": 1, "solved_by": null, "source": "module\n\n/-- ROOT: a function that sorts a list of natural numbers. The result is in\norder, and it is a rearrangement of the input: nothing lost, nothing added. -/\n@[expose] public def Spec.Sort : Type :=\n  { f : List Nat \u2192 List Nat // \u2200 l, (f l).Pairwise (\u00b7 \u2264 \u00b7) \u2227 (f l).Perm l }\n", "state": "open", "tried": {"dropped": [], "looked": [], "refusals": 0}, "verified_by": null, "via": null}], "links": [], "looks": [], "main": "17ad35f083331a34a135deed6a15fbb5f8fa1fab", "repository": "GasStationManager/rave-example", "roots": ["Spec.Sort"], "schema": 3, "unreadable": [], "work": ["Spec.Sort"]};
+const SHOWN = {verified: ["✔", "verified"], solved: ["✓", "solved"], open: ["○", "open"], refuted: ["✗", "refuted"], idle: ["·", "not needed"]};
+const $ = (id) => document.getElementById(id);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fileUrl = (p) => S.repository && p ? `https://github.com/${S.repository}/blob/${S.main}/${p}` : null;
+const pr = (n) => S.repository ? `<a href="https://github.com/${S.repository}/pull/${n}">#${n}</a>` : `P${n}`;
+const byName = Object.fromEntries(S.interfaces.map((i) => [i.name, i]));
+const byId = Object.fromEntries(S.contributions.map((k) => [k.id, k]));
+const short = (name) => name.replace(/^Iface\.P\d+\./, "").replace(/^Spec\./, "");
+let selected = null;
+
+function header() {
+  $("title").textContent = "Blueprint of " + (S.repository || "the project");
+  const n = (st) => S.interfaces.filter((i) => i.state === st).length;
+  const roots = S.interfaces.filter((i) => i.root);
+  const done = roots.filter((r) => r.state === "solved" || r.state === "verified").length;
+  $("summary").textContent = `main ${S.main.slice(0, 12)} · ${done} of ${roots.length} roots solved · ` +
+    `${n("verified")} verified, ${n("solved")} solved, ${n("open")} open, ${n("refuted")} refuted, ${n("idle")} not needed · ` +
+    `${S.contributions.length} contributions`;
+  if (S.alarm) $("alarm").innerHTML = '<div class="alarm">ALARM: False is derivable from the merged contributions. Nothing here can be relied on.</div>';
+}
+
+// The diagram: interfaces and plans in layers, roots at the top.
+function layout(onlyNeeded) {
+  let ifaces = S.interfaces, plans = S.contributions.filter((k) => k.kind === "plan");
+  if (onlyNeeded) {
+    ifaces = ifaces.filter((i) => i.state !== "idle");
+    plans = plans.filter((k) => !k.dead);
+  }
+  const nodes = new Map();
+  for (const i of ifaces) nodes.set("i:" + i.name, {id: "i:" + i.name, kind: "iface", data: i, w: 190, h: 50, out: [], inn: []});
+  for (const k of plans) nodes.set("p:" + k.id, {id: "p:" + k.id, kind: "plan", data: k, w: 44, h: 44, out: [], inn: []});
+  const edges = [];
+  const link = (a, b) => { if (nodes.has(a) && nodes.has(b)) { edges.push([a, b]); nodes.get(a).out.push(b); nodes.get(b).inn.push(a); } };
+  for (const k of plans) {
+    link("i:" + k.provides, "p:" + k.id);
+    for (const r of new Set(k.requires)) link("p:" + k.id, "i:" + r);
+  }
+  // An edge that closes a loop (a plan for A that needs A, directly or not) is set aside,
+  // found by walking down from the roots; the layer of a node is then its longest path from the top.
+  const back = new Set(), seen = new Set(), onPath = new Set();
+  const walk = (id) => {
+    seen.add(id); onPath.add(id);
+    for (const q of nodes.get(id).out) { if (onPath.has(q)) back.add(id + ">" + q); else if (!seen.has(q)) walk(q); }
+    onPath.delete(id);
+  };
+  for (const n of nodes.values()) if (n.kind === "iface" && n.data.root) walk(n.id);
+  for (const n of nodes.values()) if (!n.inn.length && !seen.has(n.id)) walk(n.id);
+  for (const n of nodes.values()) if (!seen.has(n.id)) walk(n.id);
+  const layer = new Map();
+  const depth = (id) => {
+    if (layer.has(id)) return layer.get(id);
+    let d = 0;
+    for (const p of nodes.get(id).inn) if (!back.has(p + ">" + id)) d = Math.max(d, depth(p) + 1);
+    layer.set(id, d);
+    return d;
+  };
+  const rows = [];
+  for (const n of nodes.values()) { const d = depth(n.id); (rows[d] ||= []).push(n); }
+  const pos = new Map();
+  const place = () => rows.forEach((row) => row.forEach((n, x) => pos.set(n.id, x)));
+  const mean = (ids) => { const xs = ids.filter((i) => pos.has(i)).map((i) => pos.get(i)); return xs.length ? xs.reduce((a, b) => a + b) / xs.length : null; };
+  place();
+  for (let sweep = 0; sweep < 6; sweep++) {
+    const down = sweep % 2 === 0;
+    for (const row of down ? rows : [...rows].reverse()) {
+      if (!row) continue;
+      const key = new Map(row.map((n, x) => [n.id, mean(down ? n.inn : n.out) ?? x]));
+      row.sort((a, b) => key.get(a.id) - key.get(b.id));
+      row.forEach((n, x) => pos.set(n.id, x));
+    }
+  }
+  const gapX = 26, gapY = 54;
+  const width = Math.max(...rows.map((row) => (row || []).reduce((w, n) => w + n.w + gapX, 0)), 300);
+  let y = 20;
+  for (const row of rows) {
+    if (!row) continue;
+    const total = row.reduce((w, n) => w + n.w + gapX, -gapX);
+    let x = (width - total) / 2 + 60;
+    const h = Math.max(...row.map((n) => n.h));
+    for (const n of row) { n.x = x; n.y = y + (h - n.h) / 2; x += n.w + gapX; }
+    y += h + gapY;
+  }
+  return {nodes, edges, back, width: width + 120, height: y};
+}
+
+function draw() {
+  const g = layout($("needed").checked);
+  const parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${g.width}" height="${g.height}" role="group">`];
+  for (const [a, b] of g.edges) {
+    const p = g.nodes.get(a), q = g.nodes.get(b);
+    const up = g.back.has(a + ">" + b);   // drawn from the side, back up to what it needs
+    const left = q.x + q.w / 2 < p.x + p.w / 2;
+    const x1 = up ? p.x + (left ? 0 : p.w) : p.x + p.w / 2, y1 = p.y + (up ? p.h / 2 : p.h);
+    const x2 = up ? q.x + (left ? 0 : q.w) : q.x + q.w / 2, y2 = q.y + (up ? q.h / 2 : 0), m = (y1 + y2) / 2;
+    const far = left ? Math.min(x1, x2) - 50 : Math.max(x1, x2) + 50;
+    const d = up ? `M${x1},${y1} C${far},${y1} ${far},${y2} ${x2},${y2}`
+                 : `M${x1},${y1} C${x1},${m} ${x2},${m} ${x2},${y2}`;
+    parts.push(`<path class="edge${up ? " loop" : ""}" data-a="${esc(a)}" data-b="${esc(b)}" d="${d}"/>`);
+  }
+  for (const n of g.nodes.values()) {
+    if (n.kind === "iface") {
+      const i = n.data, [mark, word] = SHOWN[i.state];
+      const by = i.solved_by ? ` by P${i.solved_by}` : (i.state === "open" && i.claims.some((c) => !c.expired) ? ", claimed" : "");
+      let name = short(i.name); if (name.length > 24) name = name.slice(0, 23) + "…";
+      parts.push(`<g class="node ${i.state}" data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(i.name)}: ${word}${by}" transform="translate(${n.x},${n.y})">` +
+        `<rect class="box" width="${n.w}" height="${n.h}" rx="6"/><rect class="tag" x="10" y="29" width="11" height="11" rx="3"/>` +
+        `<text x="10" y="20" font-weight="${i.root ? 700 : 500}">${esc(name)}</text>` +
+        `<text class="sub" x="27" y="39">${mark} ${word}${by}${i.root ? " · root" : ""}</text></g>`);
+    } else {
+      const k = n.data;
+      parts.push(`<g class="node plan ${k.dead ? "dead" : ""}" data-id="${esc(n.id)}" tabindex="0" role="button" aria-label="plan P${k.id}${k.dead ? ", dead" : ""}" transform="translate(${n.x},${n.y})">` +
+        `<circle class="box" cx="22" cy="22" r="21"/><text x="22" y="26" text-anchor="middle">P${k.id}</text></g>`);
+    }
+  }
+  parts.push("</svg>");
+  $("graph").innerHTML = parts.join("");
+  for (const el of $("graph").querySelectorAll(".node")) {
+    const id = el.dataset.id;
+    el.addEventListener("click", () => select(id));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(id); } });
+    el.addEventListener("mousemove", (e) => tip(e, id));
+    el.addEventListener("mouseleave", () => { $("tip").style.display = "none"; });
+  }
+  mark();
+}
+
+function tip(e, id) {
+  const t = $("tip");
+  if (id.startsWith("i:")) { const i = byName[id.slice(2)]; t.textContent = `${i.name}: ${SHOWN[i.state][1]}${i.doc ? " — " + i.doc.slice(0, 140) : ""}`; }
+  else { const k = byId[id.slice(2)]; t.textContent = `P${k.id}: ${k.provides} from ${k.requires.join(", ")}${k.dead ? " (dead: something it requires is refuted)" : ""}`; }
+  t.style.display = "block";
+  t.style.left = Math.min(e.clientX + 14, innerWidth - 330) + "px";
+  t.style.top = e.clientY + 16 + "px";
+}
+
+function mark() {
+  for (const el of $("graph").querySelectorAll(".node")) el.classList.toggle("sel", el.dataset.id === selected);
+  for (const el of $("graph").querySelectorAll(".edge")) el.classList.toggle("hot", el.dataset.a === selected || el.dataset.b === selected);
+}
+
+const claimed = (i) => i && i.state === "open" && i.claims.some((c) => !c.expired) ? ", claimed" : "";
+const ilist = (names) => names.map((n) => `<button class="pick" data-go="i:${esc(n)}">${esc(n)} <span class="muted">${byName[n] ? SHOWN[byName[n].state].join(" ") + claimed(byName[n]) : ""}</span></button>`).join("");
+const wlist = (names) => names.map((n) => { const i = byName[n]; return `<button class="pick" data-go="i:${esc(n)}">${i.rank}. ${esc(n)} <span class="muted">${i.score === null ? "through its plan" : "to a root: " + i.score}${claimed(i)}${(S.attention || []).includes(n) ? ", ⚠ " + i.tried.dropped.length + " claims dropped" : ""}</span></button>`; }).join("");
+const klist = (ids) => ids.map((n) => `<button class="pick" data-go="${byId[n] && byId[n].kind === "plan" ? "p:" + n : ""}">P${n} <span class="muted">${byId[n] ? byId[n].kind + (byId[n].dead ? ", dead" : "") + (byId[n].author ? ", from " + esc(byId[n].author) : "") : ""}</span></button>`).join("") || '<span class="muted">none</span>';
+
+function select(id) {
+  selected = id;
+  mark();
+  let h = "";
+  if (id && id.startsWith("i:")) {
+    const i = byName[id.slice(2)], url = fileUrl(i.path);
+    h = `<h2>${esc(i.name)}</h2><div>${SHOWN[i.state].join(" ")}${i.root ? " · root" : ""}${i.solved_by ? " · solved by " + pr(i.solved_by) : ""}` +
+      `${i.verified_by ? " · verified through " + pr(i.verified_by) : ""}</div>` +
+      (i.doc ? `<p>${esc(i.doc)}</p>` : "") +
+      (url ? `<p><a href="${url}">${esc(i.path)}</a></p>` : i.path ? `<p><code>${esc(i.path)}</code></p>` : "") +
+      (i.state === "open" ? `<p>To solve it: a pull request adding <code>Contrib/P&lt;n&gt;.lean</code> with <code>term : ${esc(i.name)}</code>, taking as arguments any new interfaces it declares.</p>` : "") +
+      (i.state === "open" ? `<p>${i.rank ? `Number ${i.rank} on the work list. ` : ""}Work left: ${i.number === null ? "not known" : i.number}${i.via ? ` (through P${i.via})` : ""}${i.score !== null ? `; to a root: ${i.score}` : ""}.</p>` : "") +
+      (i.state === "open" && i.doubt !== null ? `<p>Doubt: ${i.doubt}${i.doubt < i.doubt_direct ? " (to refute it directly: " + i.doubt_direct + "; less through something that follows from it)" : ""}. <span class="muted">A guess at the work to refute it; small means doubtful.</span></p>` : "") +
+      (i.tried && (i.tried.dropped.length || i.tried.refusals || i.tried.looked.length) ? `<p>Tried before: ${i.tried.dropped.length ? "claims dropped: " + i.tried.dropped.map(pr).join(", ") : "no claim dropped"}; refusals at the gate: ${i.tried.refusals}${i.tried.looked.length ? "; looked for a refutation and found none: " + i.tried.looked.map(esc).join(", ") : ""}.${(S.attention || []).includes(i.name) ? " ⚠ This may want a plan, or a test for a refutation." : ""}</p>` : "") +
+      (i.claims.length ? `<h2>Claimed by</h2>` + i.claims.map((c) => `<div>${pr(c.pr)} ${esc(c.author)}${c.expired ? ' <span class="muted">(lapsed)</span>' : ""}${c.settled ? ' <span class="muted">(nothing left to fill)</span>' : ""}</div>`).join("") : "") +
+      `<h2>Fills</h2>${klist(i.fills)}<h2>Plans</h2>${klist(i.plans)}` +
+      (i.refuted_by.length ? `<h2>Refuted by</h2>${klist(i.refuted_by)}` + (i.refuted_by.length > 1 ? `<p class="muted">The first shows a contradiction. The others lead to it from this interface: what is refuted follows from it.</p>` : "") : "") +
+      `<h2>Required by</h2>${klist(i.required_by)}` +
+      (i.source ? `<h2>Declaration</h2><pre>${esc(i.source)}</pre>` : "");
+  } else if (id && id.startsWith("p:")) {
+    const k = byId[id.slice(2)], url = fileUrl(k.path);
+    h = `<h2>Plan P${k.id}</h2><div>${pr(k.id)}${k.author ? " from " + esc(k.author) : ""}${k.verified ? " · verified" : ""}${k.dead ? " · dead: something it requires is refuted" : ""}</div>` +
+      (url ? `<p><a href="${url}">${esc(k.path)}</a></p>` : "") +
+      `<h2>Provides</h2>${ilist([k.provides])}<h2>Requires all of</h2>${ilist([...new Set(k.requires)])}`;
+  } else {
+    h = `<h2>Open: what can be worked on</h2>` + (wlist(S.work) || '<span class="muted">Nothing is open.</span>') +
+      `<p class="muted">In the order to take it. To a root: the least work left, in interfaces still to solve, on a way to a root that solves this one directly. A standing claim counts as ${S.claim_penalty} more.</p>` +
+      `<p class="muted">To work on one, open a draft pull request with the line <code>Claims: &lt;interface&gt;</code> in its description; its number is the one your contribution will have. A claim blocks nobody and lapses after ${S.claim_ttl_hours} hours with nothing happening.${S.claims === null ? " Claims were not read for this page." : ""}</p>` +
+      (S.doubtful.length ? `<h2>To test for a refutation</h2>` + S.doubtful.slice(0, 5).map((e) => `<button class="pick" data-go="i:${esc(e.target)}">${esc(e.target)} <span class="muted">doubt ${e.doubt}${e.target !== e.iface ? ", would refute " + esc(e.iface) : ""}${e.damage ? ", would spare " + e.damage : ""}</span></button>`).join("") +
+        `<p class="muted">Most doubtful first. The number is a guess at the work to refute an interface: less after claims on it were dropped, more after someone looked and found nothing.</p>` : "") +
+      `<p class="muted">Select a box or a circle for details.</p>` +
+      (S.broken.prs.length ? `<h2>Broken</h2><p>No longer build and count for nothing: ${S.broken.prs.map(pr).join(", ")}</p>` : "");
+  }
+  if (id) h = `<button class="pick" data-go="">← work list</button>` + h;
+  $("side").innerHTML = h;
+  for (const b of $("side").querySelectorAll("button.pick")) b.addEventListener("click", () => select(b.dataset.go || null));
+}
+
+function tables() {
+  const row = (i) => `<tr><td><code>${esc(i.name)}</code></td><td>${SHOWN[i.state].join(" ")}</td><td>${i.solved_by ? pr(i.solved_by) : ""}</td>` +
+    `<td>${i.plans.map(pr).join(", ")}</td><td>${i.required_by.map(pr).join(", ")}</td><td>${esc(i.doc)}</td></tr>`;
+  $("tables").innerHTML = `<h2>All interfaces</h2><table><thead><tr><th>interface</th><th>state</th><th>solved by</th><th>plans</th><th>required by</th><th>what it asks for</th></tr></thead>` +
+    `<tbody>${S.interfaces.map(row).join("")}</tbody></table>` +
+    `<h2>All contributions</h2><table><thead><tr><th></th><th>from</th><th>kind</th><th>provides</th><th>requires</th><th></th></tr></thead><tbody>` +
+    S.contributions.map((k) => `<tr><td>${pr(k.id)}</td><td>${esc(k.author)}</td><td>${k.kind}</td><td><code>${esc(k.provides)}</code></td>` +
+      `<td>${k.requires.map((r) => `<code>${esc(r)}</code>`).join(", ")}</td><td>${[k.verified ? "verified" : "", k.dead ? "dead" : ""].filter(Boolean).join(", ")}</td></tr>`).join("") +
+    `</tbody></table>`;
+}
+
+header();
+$("needed").addEventListener("change", draw);
+draw();
+select(null);
+tables();
+</script>
+</body>
+</html>

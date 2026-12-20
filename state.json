@@ -1,0 +1,65 @@
+{
+ "alarm": false,
+ "attention": [],
+ "attention_after": 3,
+ "broken": {
+  "modules": [],
+  "prs": []
+ },
+ "claim_penalty": 1,
+ "claim_ttl_hours": 72,
+ "claims": [],
+ "contributions": [],
+ "doubtful": [
+  {
+   "damage": 0,
+   "doubt": 3,
+   "iface": "Spec.Sort",
+   "target": "Spec.Sort"
+  }
+ ],
+ "doubts": {},
+ "estimates": {},
+ "interfaces": [
+  {
+   "claims": [],
+   "direct": 1,
+   "doc": "ROOT: a function that sorts a list of natural numbers. The result is in order, and it is a rearrangement of the input: nothing lost, nothing added.",
+   "doubt": 3,
+   "doubt_direct": 3,
+   "fills": [],
+   "name": "Spec.Sort",
+   "number": 1,
+   "path": "Spec/Sort.lean",
+   "plans": [],
+   "pr": null,
+   "rank": 1,
+   "refuted_by": [],
+   "required_by": [],
+   "root": true,
+   "score": 1,
+   "solved_by": null,
+   "source": "module\n\n/-- ROOT: a function that sorts a list of natural numbers. The result is in\norder, and it is a rearrangement of the input: nothing lost, nothing added. -/\n@[expose] public def Spec.Sort : Type :=\n  { f : List Nat \u2192 List Nat // \u2200 l, (f l).Pairwise (\u00b7 \u2264 \u00b7) \u2227 (f l).Perm l }\n",
+   "state": "open",
+   "tried": {
+    "dropped": [],
+    "looked": [],
+    "refusals": 0
+   },
+   "verified_by": null,
+   "via": null
+  }
+ ],
+ "links": [],
+ "looks": [],
+ "main": "17ad35f083331a34a135deed6a15fbb5f8fa1fab",
+ "repository": "GasStationManager/rave-example",
+ "roots": [
+  "Spec.Sort"
+ ],
+ "schema": 3,
+ "unreadable": [],
+ "work": [
+  "Spec.Sort"
+ ]
+}
